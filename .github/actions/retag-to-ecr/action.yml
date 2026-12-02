@@ -21,6 +21,18 @@ inputs:
     description: Tag to mirror (must match the tag the build job pushed)
     required: false
     default: latest
+  source_digest:
+    description: >-
+      Optional digest (sha256:...) of the image to mirror. When set, it is pulled by digest instead of
+      by the mutable docker_tag, so another run cannot swap the image in between.
+    required: false
+    default: ''
+  extra_tags:
+    description: >-
+      Optional additional ECR tags (one per line, e.g. the git SHA) pushed next to docker_tag, on the
+      same image.
+    required: false
+    default: ''
   aws_role_arn:
     description: AWS IAM role ARN to assume via OIDC
     required: true
@@ -65,11 +77,21 @@ runs:
     - name: Retag ghcr image to ECR and push
       shell: bash
       env:
-        SOURCE_IMAGE: ${{ inputs.registry_url }}/${{ steps.image.outputs.name }}:${{ inputs.docker_tag }}
-        ECR_IMAGE: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.ecr_repository }}:${{ inputs.docker_tag }}
+        SOURCE_REPOSITORY: ${{ inputs.registry_url }}/${{ steps.image.outputs.name }}
+        SOURCE_DIGEST: ${{ inputs.source_digest }}
+        SOURCE_TAG: ${{ inputs.docker_tag }}
+        ECR_REPOSITORY: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.ecr_repository }}
+        EXTRA_TAGS: ${{ inputs.extra_tags }}
       run: |
         set -euo pipefail
-        echo "Mirroring $SOURCE_IMAGE -> $ECR_IMAGE"
+        if [ -n "$SOURCE_DIGEST" ]; then
+          SOURCE_IMAGE="$SOURCE_REPOSITORY@$SOURCE_DIGEST"
+        else
+          SOURCE_IMAGE="$SOURCE_REPOSITORY:$SOURCE_TAG"
+        fi
         docker pull "$SOURCE_IMAGE"
-        docker tag "$SOURCE_IMAGE" "$ECR_IMAGE"
-        docker push "$ECR_IMAGE"
+        for tag in "$SOURCE_TAG" $EXTRA_TAGS; do
+          echo "Mirroring $SOURCE_IMAGE -> $ECR_REPOSITORY:$tag"
+          docker tag "$SOURCE_IMAGE" "$ECR_REPOSITORY:$tag"
+          docker push "$ECR_REPOSITORY:$tag"
+        done

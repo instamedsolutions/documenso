@@ -1,0 +1,157 @@
+name: Deploy image by git SHA
+description: >-
+  Deploy to ECS an image already pushed to ECR under a full git SHA tag: write the SHA in the SSM
+  parameter owned by the infra, register a task definition revision with that image, switch the
+  service to it and wait until it is stable. No force-new-deployment. Rollback = same action with an
+  older SHA. Procedure: instamedsolutions/infra, doc/deployment.md, "Application images deployed by
+  git SHA".
+  This is an inlined, single-service copy of the SHA mode of the shared deploy-to-aws action of
+  instamedsolutions/.github: this repository is public and cannot use actions hosted in that private
+  repository (same reason as the inlined Trivy job in staging-release.yml). Keep both in sync.
+
+inputs:
+  aws_role_arn:
+    description: ARN of the AWS role to assume (OIDC)
+    required: true
+  aws_cluster_name:
+    description: ECS cluster name
+    required: true
+  aws_service_name:
+    description: ECS service name
+    required: true
+  aws_region:
+    description: AWS region
+    required: false
+    default: eu-west-3
+  image_tag:
+    description: Full git SHA (40 hexadecimal characters) of the image to deploy, already pushed to ECR
+    required: true
+  image_repository:
+    description: ECR repository name of the application
+    required: true
+  image_tag_parameter:
+    description: SSM parameter holding the deployed SHA (created by the infra)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v4
+      with:
+        role-to-assume: ${{ inputs.aws_role_arn }}
+        aws-region: ${{ inputs.aws_region }}
+
+    - name: Deploy image by git SHA
+      shell: bash
+      env:
+        IMAGE_TAG: ${{ inputs.image_tag }}
+        IMAGE_REPOSITORY: ${{ inputs.image_repository }}
+        IMAGE_TAG_PARAMETER: ${{ inputs.image_tag_parameter }}
+        CLUSTER: ${{ inputs.aws_cluster_name }}
+        SERVICE: ${{ inputs.aws_service_name }}
+        AWS_REGION: ${{ inputs.aws_region }}
+      run: |
+        set -euo pipefail
+
+        # Guard: the parameter only ever receives a full SHA, never a moving tag.
+        if ! [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::image_tag must be a full git SHA (40 hexadecimal characters), got: $IMAGE_TAG"
+          exit 1
+        fi
+
+        # The image must exist: a rollback to a SHA expired from ECR fails here, before any change.
+        aws ecr describe-images --repository-name "$IMAGE_REPOSITORY" --image-ids imageTag="$IMAGE_TAG" > /dev/null
+
+        account_id="$(aws sts get-caller-identity --query Account --output text)"
+        repository_uri="${account_id}.dkr.ecr.${AWS_REGION}.amazonaws.com/${IMAGE_REPOSITORY}"
+        image="${repository_uri}:${IMAGE_TAG}"
+
+        current="$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
+          --query 'services[0].taskDefinition' --output text)"
+        aws ecs describe-task-definition --task-definition "$current" --include TAGS > current.json
+
+        # Only the application's containers change (the app and its init container), not the Loki sidecar.
+        matched="$(jq --arg repo "$repository_uri" \
+          '[.taskDefinition.containerDefinitions[] | select(.image | startswith($repo + ":") or startswith($repo + "@"))] | length' current.json)"
+        if [ "$matched" -eq 0 ]; then
+          echo "::error::$SERVICE: no container of $current pulls $repository_uri"
+          exit 1
+        fi
+
+        jq --arg repo "$repository_uri" --arg image "$image" '
+          .taskDefinition
+          | .containerDefinitions |= map(if (.image | startswith($repo + ":") or startswith($repo + "@")) then .image = $image else . end)
+          | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities,
+                .registeredAt, .registeredBy, .deregisteredAt)
+        ' current.json > register.json
+
+        tags_args=()
+        if [ "$(jq '.tags // [] | length' current.json)" -gt 0 ]; then
+          jq '.tags' current.json > tags.json
+          tags_args=(--tags file://tags.json)
+        fi
+
+        revision="$(aws ecs register-task-definition --cli-input-json file://register.json "${tags_args[@]}" \
+          --query 'taskDefinition.taskDefinitionArn' --output text)"
+        echo "::notice::$SERVICE: $current -> $revision ($image)"
+        aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --task-definition "$revision" > /dev/null
+        rm -f current.json register.json tags.json
+
+        # Written once the service is switched: this is the wanted state, which the infra reads back at
+        # its next apply. The previous value is kept to restore it if the deployment fails.
+        previous_tag="$(aws ssm get-parameter --name "$IMAGE_TAG_PARAMETER" --query Parameter.Value --output text)"
+        aws ssm put-parameter --name "$IMAGE_TAG_PARAMETER" --type String --value "$IMAGE_TAG" --overwrite > /dev/null
+        echo "::notice::$IMAGE_TAG_PARAMETER = $IMAGE_TAG (previous: $previous_tag)"
+
+        echo "Waiting for $SERVICE to be stable"
+        waited=0
+        aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE" || waited=$?
+
+        # The waiter only looks at deployment and task counts: after a circuit breaker rollback the
+        # service is "stable" on the old revision. Check that the requested revision is the PRIMARY
+        # deployment, completed, with all its tasks. ECS flips rolloutState to COMPLETED a little after
+        # the waiter returns: wait (10 min at most) while it is IN_PROGRESS.
+        failed=0
+        for _ in $(seq 60); do
+          read -r primary_td rollout running desired < <(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
+            --query "services[0].[deployments[?status=='PRIMARY'] | [0].taskDefinition, deployments[?status=='PRIMARY'] | [0].rolloutState, runningCount, desiredCount]" \
+            --output text)
+          [ "$primary_td" = "$revision" ] && [ "$rollout" = "IN_PROGRESS" ] || break
+          sleep 10
+        done
+        if [ "$primary_td" != "$revision" ] || [ "$rollout" != "COMPLETED" ] || [ "$running" != "$desired" ]; then
+          echo "::error::$SERVICE: requested revision $revision is not live (PRIMARY: $primary_td, $rollout, $running/$desired tasks)"
+          failed=1
+        fi
+
+        # A waiter timeout alone is not a failure: a slow rollout that completed during the check above
+        # is a success. The explicit verification of the requested revision decides.
+        if [ "$waited" -ne 0 ] && [ "$failed" -eq 0 ]; then
+          echo "::warning::aws ecs wait returned $waited but $SERVICE is on the requested revision, completed"
+        fi
+        if [ "$failed" -ne 0 ]; then
+          # The infra reads this parameter: leaving a failed SHA in it would redeploy it at the next apply.
+          aws ssm put-parameter --name "$IMAGE_TAG_PARAMETER" --type String --value "$previous_tag" --overwrite > /dev/null
+          echo "::error::Deployment of $IMAGE_TAG failed (waiter: $waited): $IMAGE_TAG_PARAMETER restored to $previous_tag. Check the service before retrying."
+          exit 1
+        fi
+
+        # The `deployed` tag follows the live image: the ECR lifecycle policy (infra, ecr component)
+        # never expires it, even after a rollback to an image older than the 100 most recent ones.
+        # Moved only after a successful deployment, so the previous image stays protected during rollout.
+        read -r image_digest manifest_type < <(aws ecr batch-get-image --repository-name "$IMAGE_REPOSITORY" \
+          --image-ids imageTag="$IMAGE_TAG" --output text \
+          --query 'images[0].[imageId.imageDigest,imageManifestMediaType]')
+        # The manifest must be sent back byte for byte: `--output text` appends a trailing newline that
+        # would change the digest. Command substitution strips it, and `--image-digest` makes ECR refuse
+        # any manifest that does not match.
+        manifest="$(aws ecr batch-get-image --repository-name "$IMAGE_REPOSITORY" \
+          --image-ids imageDigest="$image_digest" --query 'images[0].imageManifest' --output text)"
+        if ! put_output="$(aws ecr put-image --repository-name "$IMAGE_REPOSITORY" --image-tag deployed \
+            --image-manifest "$manifest" --image-manifest-media-type "$manifest_type" \
+            --image-digest "$image_digest" 2>&1)"; then
+          # The tag is already on this image (same SHA redeployed): nothing to do.
+          grep -q ImageAlreadyExistsException <<< "$put_output" || { echo "$put_output"; exit 1; }
+        fi
+        echo "::notice::$IMAGE_REPOSITORY:deployed -> $IMAGE_TAG"

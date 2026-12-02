@@ -9,7 +9,15 @@ on:
     branches:
       - staging
       - staging-*
+  # Run by hand without input: builds and deploys the chosen commit, like a push.
+  # With image_tag: rollback, no build, redeploys the image already pushed under that SHA
+  # (infra: doc/deployment.md, "Application images deployed by git SHA").
   workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Rollback: full git SHA of an image already in the staging ECR (empty = normal build and deploy)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -22,6 +30,7 @@ concurrency:
 jobs:
   docker-build-staging:
     name: Build Staging Image
+    if: ${{ !inputs.image_tag }}
     runs-on: ubuntu-latest
     environment:
       name: 'staging'
@@ -53,6 +62,7 @@ jobs:
   # instamedsolutions/.github's .github/workflows/dependency-scan.yml@main.
   dependency-scan-image:
     name: Dependency scan (image)
+    if: ${{ !inputs.image_tag }}
     needs: docker-build-staging
     runs-on: ubuntu-latest
     permissions:
@@ -108,6 +118,7 @@ jobs:
   # is the same one deployed, since the mirror step never rebuilds it.
   ecr-deploy:
     name: Mirror Staging Image to ECR
+    if: ${{ !inputs.image_tag }}
     needs: [docker-build-staging, dependency-scan-image]
     runs-on: ubuntu-latest
     permissions:
@@ -127,5 +138,43 @@ jobs:
           registry_password: ${{ secrets.GITHUB_TOKEN }}
           docker_image: ${{ env.IMAGE_NAME }}
           docker_tag: ${{ env.ENVIRONMENT }}
+          # Mirror the exact image built by this run, and tag it with the git SHA that identifies the
+          # deployed image (SSM parameter image_tag). `staging` stays pushed while the deployment by
+          # SHA is being validated.
+          source_digest: ${{ needs.docker-build-staging.outputs.digest }}
+          extra_tags: ${{ github.sha }}
           aws_role_arn: ${{ secrets.AWS_ROLE_ARN }}
           aws_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
+
+  # Deployment by git SHA: registers a task definition revision with <ecr>/documenso:<sha> and
+  # switches the service to it (no force-new-deployment). On a rollback (image_tag), the build jobs
+  # are skipped and this one still runs. Requires the infra parameter
+  # /staging/documenso/application/image_tag and the role's image-deployment rights (infra, staging).
+  ecs-deploy:
+    name: Deploy to ECS by git SHA
+    needs: ecr-deploy
+    # One deployment at a time on the shared staging service and SSM parameter, across all refs
+    # (the workflow-level group is per ref). Queued, never cancelled mid-deployment.
+    concurrency:
+      group: staging-ecs-deploy
+      cancel-in-progress: false
+    if: ${{ !cancelled() && !failure() && (inputs.image_tag || needs.ecr-deploy.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    environment:
+      name: 'staging'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy image by git SHA
+        uses: ./.github/actions/deploy-by-sha
+        with:
+          aws_role_arn: ${{ secrets.AWS_ROLE_ARN }}
+          aws_cluster_name: ${{ secrets.AWS_CLUSTER_NAME }}
+          aws_service_name: ${{ secrets.AWS_API_SERVICE_NAME }}
+          image_tag: ${{ inputs.image_tag || github.sha }}
+          image_repository: 'documenso'
+          image_tag_parameter: '/staging/documenso/application/image_tag'
