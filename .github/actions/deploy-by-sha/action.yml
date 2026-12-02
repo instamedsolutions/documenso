@@ -125,7 +125,12 @@ runs:
           failed=1
         fi
 
-        if [ "$failed" -ne 0 ] || [ "$waited" -ne 0 ]; then
+        # A waiter timeout alone is not a failure: a slow rollout that completed during the check above
+        # is a success. The explicit verification of the requested revision decides.
+        if [ "$waited" -ne 0 ] && [ "$failed" -eq 0 ]; then
+          echo "::warning::aws ecs wait returned $waited but $SERVICE is on the requested revision, completed"
+        fi
+        if [ "$failed" -ne 0 ]; then
           # The infra reads this parameter: leaving a failed SHA in it would redeploy it at the next apply.
           aws ssm put-parameter --name "$IMAGE_TAG_PARAMETER" --type String --value "$previous_tag" --overwrite > /dev/null
           echo "::error::Deployment of $IMAGE_TAG failed (waiter: $waited): $IMAGE_TAG_PARAMETER restored to $previous_tag. Check the service before retrying."
