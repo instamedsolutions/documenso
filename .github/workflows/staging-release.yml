@@ -173,8 +173,9 @@ jobs:
         uses: ./.github/actions/deploy-by-sha
         with:
           aws_role_arn: ${{ secrets.AWS_ROLE_ARN }}
-          aws_cluster_name: ${{ secrets.AWS_CLUSTER_NAME }}
-          aws_service_name: ${{ secrets.AWS_API_SERVICE_NAME }}
+          # Not secrets: the names come from the infra (applications/documenso), like the parameter below.
+          aws_cluster_name: 'eu-west-3-staging-documenso-ecs-cluster'
+          aws_service_name: 'eu-west-3-staging-documenso-ecs-service'
           image_tag: ${{ inputs.image_tag || github.sha }}
           image_repository: 'documenso'
           image_tag_parameter: '/staging/documenso/application/image_tag'
