@@ -153,6 +153,11 @@ jobs:
   ecs-deploy:
     name: Deploy to ECS by git SHA
     needs: ecr-deploy
+    # One deployment at a time on the shared staging service and SSM parameter, across all refs
+    # (the workflow-level group is per ref). Queued, never cancelled mid-deployment.
+    concurrency:
+      group: staging-ecs-deploy
+      cancel-in-progress: false
     if: ${{ !cancelled() && !failure() && (inputs.image_tag || needs.ecr-deploy.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
