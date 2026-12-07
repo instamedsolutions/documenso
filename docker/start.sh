@@ -30,14 +30,17 @@ export NEXT_PRIVATE_DIRECT_DATABASE_URL="${NEXT_PRIVATE_DIRECT_DATABASE_URL:-$NE
 printf "🗄️  Running database migrations...\n"
 npx prisma migrate deploy --schema ../../packages/prisma/schema.prisma
 
-# Self-signed certificate for the HTTPS listener the load balancer targets (it does not validate
-# target certificates). Generated at startup, never at build time: a key baked into an image layer
-# stays extractable from the registry. /tmp stays writable with a read-only root filesystem.
-printf "🔐 Generating the TLS certificate of the HTTPS listener...\n"
-TLS_DIR="$(mktemp -d)"
-(umask 077 && openssl req -x509 -nodes -days 365 -newkey rsa:2048 -subj "/CN=documenso" \
-  -keyout "$TLS_DIR/key.pem" -out "$TLS_DIR/cert.pem" 2>/dev/null)
-export TLS_CERT_FILE="$TLS_DIR/cert.pem" TLS_KEY_FILE="$TLS_DIR/key.pem"
+# TLS_ENABLED=true (set by the infra once the load balancer targets HTTPS): the server answers in
+# HTTPS only on PORT, with a self-signed certificate (the load balancer does not validate target
+# certificates). Generated at startup, never at build time: a key baked into an image layer stays
+# extractable from the registry. /tmp stays writable with a read-only root filesystem.
+if [ "$TLS_ENABLED" = "true" ]; then
+  printf "🔐 Generating the TLS certificate...\n"
+  TLS_DIR="$(mktemp -d)"
+  (umask 077 && openssl req -x509 -nodes -days 365 -newkey rsa:2048 -subj "/CN=documenso" \
+    -keyout "$TLS_DIR/key.pem" -out "$TLS_DIR/cert.pem" 2>/dev/null)
+  export TLS_CERT_FILE="$TLS_DIR/cert.pem" TLS_KEY_FILE="$TLS_DIR/key.pem"
+fi
 
 printf "🌟 Starting Documenso server...\n"
 HOSTNAME=0.0.0.0 exec node build/server/main.js
