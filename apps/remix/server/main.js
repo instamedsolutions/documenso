@@ -7,6 +7,8 @@
  *  Running this file will not work without a build.
  */
 import { serve } from '@hono/node-server';
+import { readFileSync } from 'node:fs';
+import { createServer as createHttpsServer } from 'node:https';
 import { serveStatic } from '@hono/node-server/serve-static';
 import handle from 'hono-react-router-adapter/node';
 
@@ -46,4 +48,39 @@ const handler = handle(build, server, { getLoadContext });
 
 const port = parseInt(process.env.PORT || '3000', 10);
 
-serve({ fetch: handler.fetch, port });
+const servers = [serve({ fetch: handler.fetch, port })];
+
+// HTTPS listener for the load balancer, alongside HTTP (kept for in-task calls and local use).
+// docker/start.sh generates the self-signed certificate at startup and sets these variables.
+if (process.env.TLS_CERT_FILE && process.env.TLS_KEY_FILE) {
+  const tlsPort = parseInt(process.env.TLS_PORT || '3443', 10);
+
+  servers.push(
+    serve({
+      fetch: handler.fetch,
+      port: tlsPort,
+      createServer: createHttpsServer,
+      serverOptions: {
+        cert: readFileSync(process.env.TLS_CERT_FILE),
+        key: readFileSync(process.env.TLS_KEY_FILE),
+      },
+    }),
+  );
+}
+
+const shutdown = () => {
+  let pending = servers.length;
+
+  servers.forEach((listener) =>
+    listener.close(() => {
+      pending -= 1;
+
+      if (pending === 0) {
+        process.exit(0);
+      }
+    }),
+  );
+};
+
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
