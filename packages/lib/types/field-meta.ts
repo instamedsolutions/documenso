@@ -136,6 +136,11 @@ export const ZTextFieldMeta = ZBaseFieldMeta.extend({
   type: z.literal('text'),
   text: z.string().optional(),
   characterLimit: z.coerce.number({ invalid_type_error: 'Value must be a number' }).min(0).optional(),
+  /**
+   * When set, the recipient must retype this text on the signing page (compared leniently, see
+   * `isExpectedTextValue`). Used for handwritten-style mentions such as "Lu et approuvé".
+   */
+  expectedValue: z.string().optional(),
   textAlign: ZFieldTextAlignSchema.optional(),
   lineHeight: ZFieldMetaLineHeight.nullish(),
   letterSpacing: ZFieldMetaLetterSpacing.nullish(),
