@@ -1,3 +1,4 @@
+import { isExpectedTextValue } from '@documenso/lib/advanced-fields-validation/validate-text';
 import type { TTextFieldMeta } from '@documenso/lib/types/field-meta';
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
@@ -21,9 +22,13 @@ import { z } from 'zod';
 const createSignFieldTextFormSchema = ({
   isInserted,
   characterLimit,
+  expectedValue,
+  expectedMismatchMessage,
 }: {
   isInserted: boolean;
   characterLimit?: number;
+  expectedValue?: string;
+  expectedMismatchMessage?: string;
 }) =>
   z.object({
     text: z.string().superRefine((text, ctx) => {
@@ -32,6 +37,15 @@ const createSignFieldTextFormSchema = ({
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: msg`Text is required`.id,
+        });
+
+        return;
+      }
+
+      if (expectedValue && !isExpectedTextValue(text, expectedValue)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: expectedMismatchMessage,
         });
 
         return;
@@ -73,8 +87,19 @@ export const SignFieldTextDialog = createCallable<SignFieldTextDialogProps, Sign
     // A limit of 0 means the field has no limit.
     const characterLimit = fieldMeta?.characterLimit || undefined;
 
+    const expectedValue = fieldMeta?.expectedValue || undefined;
+
     const form = useForm<TSignFieldTextFormSchema>({
-      resolver: zodResolver(createSignFieldTextFormSchema({ isInserted, characterLimit })),
+      resolver: zodResolver(
+        createSignFieldTextFormSchema({
+          isInserted,
+          characterLimit,
+          expectedValue,
+          expectedMismatchMessage: expectedValue
+            ? t`The text does not match. Retype exactly: ${expectedValue}`
+            : undefined,
+        }),
+      ),
       defaultValues: {
         text: insertedText ?? '',
       },
@@ -102,7 +127,7 @@ export const SignFieldTextDialog = createCallable<SignFieldTextDialogProps, Sign
             <DialogTitle>{fieldMeta?.label || <Trans>Enter Text</Trans>}</DialogTitle>
 
             <DialogDescription className="mt-4">
-              <Trans>Please enter a value</Trans>
+              {expectedValue ? <Trans>Retype: {expectedValue}</Trans> : <Trans>Please enter a value</Trans>}
             </DialogDescription>
           </DialogHeader>
 
@@ -121,7 +146,11 @@ export const SignFieldTextDialog = createCallable<SignFieldTextDialogProps, Sign
                         <FormControl>
                           <Textarea
                             id="custom-text"
-                            placeholder={fieldMeta?.placeholder ?? t`Enter your text here`}
+                            placeholder={
+                              expectedValue
+                                ? t`Retype: ${expectedValue}`
+                                : (fieldMeta?.placeholder ?? t`Enter your text here`)
+                            }
                             className={cn(
                               'h-auto max-h-[calc(100dvh-20rem)] min-h-20 w-full rounded-md [field-sizing:content]',
                               {

@@ -118,7 +118,7 @@ export const DocumentSigningTextField = ({ field, onSignField, onUnsignField }: 
         setErrors({
           required: validationErrors.filter((error) => error.includes('required')),
           characterLimit: validationErrors.filter((error) => error.includes('character limit')),
-        expectedValue: validationErrors.filter((error) => error.startsWith(EXPECTED_VALUE_MISMATCH_ERROR)),
+          expectedValue: validationErrors.filter((error) => error.startsWith(EXPECTED_VALUE_MISMATCH_ERROR)),
         });
         return;
       }
