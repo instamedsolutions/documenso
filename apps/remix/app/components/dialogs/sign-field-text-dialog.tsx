@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from '@documenso/ui/primitives/dialog';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@documenso/ui/primitives/form/form';
+import { Input } from '@documenso/ui/primitives/input';
 import { Textarea } from '@documenso/ui/primitives/textarea';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { msg, plural } from '@lingui/core/macro';
@@ -144,22 +145,38 @@ export const SignFieldTextDialog = createCallable<SignFieldTextDialogProps, Sign
                       <FormItem>
                         {/* The dialog doesn't scroll, so the max height leaves 20rem for its title and buttons. */}
                         <FormControl>
-                          <Textarea
-                            id="custom-text"
-                            placeholder={
-                              expectedValue
-                                ? t`Retype: ${expectedValue}`
-                                : (fieldMeta?.placeholder ?? t`Enter your text here`)
-                            }
-                            className={cn(
-                              'h-auto max-h-[calc(100dvh-20rem)] min-h-20 w-full rounded-md [field-sizing:content]',
-                              {
-                                'border-2 border-red-300 text-left ring-2 ring-red-200 ring-offset-2 ring-offset-red-200 focus-visible:border-red-400 focus-visible:ring-4 focus-visible:ring-red-200 focus-visible:ring-offset-2 focus-visible:ring-offset-red-200':
+                          {fieldMeta?.singleLine ? (
+                            <Input
+                              id="custom-text"
+                              placeholder={
+                                expectedValue
+                                  ? t`Retype: ${expectedValue}`
+                                  : (fieldMeta?.placeholder ?? t`Enter your text here`)
+                              }
+                              className={cn('w-full', {
+                                'border-2 border-red-300 ring-2 ring-red-200 ring-offset-2 ring-offset-red-200 focus-visible:border-red-400 focus-visible:ring-4 focus-visible:ring-red-200 focus-visible:ring-offset-2 focus-visible:ring-offset-red-200':
                                   fieldState.error,
-                              },
-                            )}
-                            {...field}
-                          />
+                              })}
+                              {...field}
+                            />
+                          ) : (
+                            <Textarea
+                              id="custom-text"
+                              placeholder={
+                                expectedValue
+                                  ? t`Retype: ${expectedValue}`
+                                  : (fieldMeta?.placeholder ?? t`Enter your text here`)
+                              }
+                              className={cn(
+                                'h-auto max-h-[calc(100dvh-20rem)] min-h-20 w-full rounded-md [field-sizing:content]',
+                                {
+                                  'border-2 border-red-300 text-left ring-2 ring-red-200 ring-offset-2 ring-offset-red-200 focus-visible:border-red-400 focus-visible:ring-4 focus-visible:ring-red-200 focus-visible:ring-offset-2 focus-visible:ring-offset-red-200':
+                                    fieldState.error,
+                                },
+                              )}
+                              {...field}
+                            />
+                          )}
                         </FormControl>
 
                         {(fieldState.error !== undefined || isCounterVisible || isInserted) && (

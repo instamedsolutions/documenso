@@ -16,6 +16,7 @@ import type {
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@documenso/ui/primitives/dialog';
+import { Input } from '@documenso/ui/primitives/input';
 import { Textarea } from '@documenso/ui/primitives/textarea';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { msg } from '@lingui/core/macro';
@@ -94,7 +95,7 @@ export const DocumentSigningTextField = ({ field, onSignField, onUnsignField }: 
     }
   }, [showCustomTextModal]);
 
-  const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+  const handleTextChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const text = e.target.value;
     setLocalCustomText(text);
 
@@ -269,22 +270,47 @@ export const DocumentSigningTextField = ({ field, onSignField, onUnsignField }: 
           <DialogTitle>{parsedFieldMeta?.label ? parsedFieldMeta?.label : <Trans>Text</Trans>}</DialogTitle>
 
           <div>
-            <Textarea
-              id="custom-text"
-              placeholder={
-                parsedFieldMeta?.expectedValue
-                  ? _(msg`Retype: ${parsedFieldMeta.expectedValue}`)
-                  : (parsedFieldMeta?.placeholder ?? _(msg`Enter your text here`))
-              }
-              className={cn('mt-2 w-full rounded-md', {
-                'border-2 border-red-300 text-left ring-2 ring-red-200 ring-offset-2 ring-offset-red-200 focus-visible:border-red-400 focus-visible:ring-4 focus-visible:ring-red-200 focus-visible:ring-offset-2 focus-visible:ring-offset-red-200':
-                  userInputHasErrors,
-                'text-center': parsedFieldMeta?.textAlign === 'center',
-                'text-right': parsedFieldMeta?.textAlign === 'right',
-              })}
-              value={localText}
-              onChange={handleTextChange}
-            />
+            {parsedFieldMeta?.singleLine ? (
+              <Input
+                id="custom-text"
+                placeholder={
+                  parsedFieldMeta?.expectedValue
+                    ? _(msg`Retype: ${parsedFieldMeta.expectedValue}`)
+                    : (parsedFieldMeta?.placeholder ?? _(msg`Enter your text here`))
+                }
+                className={cn('mt-2 w-full rounded-md', {
+                  'border-2 border-red-300 text-left ring-2 ring-red-200 ring-offset-2 ring-offset-red-200 focus-visible:border-red-400 focus-visible:ring-4 focus-visible:ring-red-200 focus-visible:ring-offset-2 focus-visible:ring-offset-red-200':
+                    userInputHasErrors,
+                  'text-center': parsedFieldMeta?.textAlign === 'center',
+                  'text-right': parsedFieldMeta?.textAlign === 'right',
+                })}
+                value={localText}
+                onChange={handleTextChange}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !userInputHasErrors && localText.trim() !== '') {
+                    event.preventDefault();
+                    onDialogSignClick();
+                  }
+                }}
+              />
+            ) : (
+              <Textarea
+                id="custom-text"
+                placeholder={
+                  parsedFieldMeta?.expectedValue
+                    ? _(msg`Retype: ${parsedFieldMeta.expectedValue}`)
+                    : (parsedFieldMeta?.placeholder ?? _(msg`Enter your text here`))
+                }
+                className={cn('mt-2 w-full rounded-md', {
+                  'border-2 border-red-300 text-left ring-2 ring-red-200 ring-offset-2 ring-offset-red-200 focus-visible:border-red-400 focus-visible:ring-4 focus-visible:ring-red-200 focus-visible:ring-offset-2 focus-visible:ring-offset-red-200':
+                    userInputHasErrors,
+                  'text-center': parsedFieldMeta?.textAlign === 'center',
+                  'text-right': parsedFieldMeta?.textAlign === 'right',
+                })}
+                value={localText}
+                onChange={handleTextChange}
+              />
+            )}
           </div>
 
           {parsedFieldMeta?.expectedValue && (
