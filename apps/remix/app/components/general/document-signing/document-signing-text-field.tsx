@@ -79,16 +79,17 @@ export const DocumentSigningTextField = ({ field, onSignField, onUnsignField }: 
   const parsedFieldMeta = safeFieldMeta.success ? safeFieldMeta.data : null;
 
   const isLoading = isSignFieldWithTokenLoading || isRemoveSignedFieldWithTokenLoading;
+  // A field with an expected value is never prefilled nor auto-signed: the signer must retype it.
+  const prefilledText = parsedFieldMeta?.expectedValue ? '' : (parsedFieldMeta?.text ?? '');
   const shouldAutoSignField =
-    (!field.inserted && parsedFieldMeta?.text) ||
-    (!field.inserted && parsedFieldMeta?.text && parsedFieldMeta?.readOnly);
+    (!field.inserted && prefilledText) || (!field.inserted && prefilledText && parsedFieldMeta?.readOnly);
 
   const [showCustomTextModal, setShowCustomTextModal] = useState(false);
-  const [localText, setLocalCustomText] = useState(parsedFieldMeta?.text ?? '');
+  const [localText, setLocalCustomText] = useState(prefilledText);
 
   useEffect(() => {
     if (!showCustomTextModal) {
-      setLocalCustomText(parsedFieldMeta?.text ?? '');
+      setLocalCustomText(prefilledText);
       setErrors(initialErrors);
     }
   }, [showCustomTextModal]);
@@ -211,7 +212,7 @@ export const DocumentSigningTextField = ({ field, onSignField, onUnsignField }: 
 
       await removeSignedFieldWithToken(payload);
 
-      setLocalCustomText(parsedFieldMeta?.text ?? '');
+      setLocalCustomText(prefilledText);
 
       await revalidate();
     } catch (err) {
