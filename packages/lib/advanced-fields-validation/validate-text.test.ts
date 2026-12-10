@@ -55,4 +55,10 @@ describe('validateTextField expectedValue', () => {
     expect(isExpectedTextValue('Bon pour accord de 100 $', 'Bon pour accord de 100 €')).toBe(false);
     expect(isExpectedTextValue('Bon pour accord de 100', 'Bon pour accord de 100 €')).toBe(false);
   });
+
+  it('rejects a read-only field that also has an expectedValue', () => {
+    const errors = validateTextField('Lu et approuvé', meta({ readOnly: true }));
+
+    expect(errors).toContain('A read-only field cannot have an expected value');
+  });
 });

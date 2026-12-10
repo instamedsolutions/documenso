@@ -47,6 +47,10 @@ export const validateTextField = (
     errors.push('A field cannot be both read-only and required');
   }
 
+  if (readOnly && expectedValue) {
+    errors.push('A read-only field cannot have an expected value');
+  }
+
   if (fontSize && (fontSize < 8 || fontSize > 96)) {
     errors.push('Font size must be between 8 and 96.');
   }
