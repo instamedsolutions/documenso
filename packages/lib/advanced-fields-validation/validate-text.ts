@@ -2,7 +2,7 @@ import type { TTextFieldMeta as TextFieldMeta } from '../types/field-meta';
 
 /**
  * Normalises a sentence for a forgiving comparison: trims, collapses inner whitespace, lowercases,
- * strips diacritics (NFD) and drops trailing punctuation.
+ * strips diacritics (NFD) and drops trailing punctuation (symbols such as currencies are kept).
  */
 export const normalizeExpectedText = (value: string): string =>
   value
@@ -11,7 +11,7 @@ export const normalizeExpectedText = (value: string): string =>
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .trim()
-    .replace(/[\p{P}\p{S}\s]+$/u, '');
+    .replace(/[\p{P}\s]+$/u, '');
 
 export const isExpectedTextValue = (value: string, expectedValue: string): boolean =>
   normalizeExpectedText(value) === normalizeExpectedText(expectedValue);

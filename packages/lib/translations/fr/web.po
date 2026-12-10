@@ -16286,3 +16286,11 @@ msgstr "Recopiez : {0}"
 #: apps/remix/app/components/general/document-signing/document-signing-text-field.tsx
 msgid "The text does not match. Retype exactly: {0}"
 msgstr "Le texte ne correspond pas. Recopiez exactement : {0}"
+
+#: apps/remix/app/components/dialogs/sign-field-text-dialog.tsx
+msgid "Retype: {expectedValue}"
+msgstr "Recopiez : {expectedValue}"
+
+#: apps/remix/app/components/dialogs/sign-field-text-dialog.tsx
+msgid "The text does not match. Retype exactly: {expectedValue}"
+msgstr "Le texte ne correspond pas. Recopiez exactement : {expectedValue}"

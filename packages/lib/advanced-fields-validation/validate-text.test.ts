@@ -49,4 +49,10 @@ describe('validateTextField expectedValue', () => {
     expect(isExpectedTextValue('Lu, et approuvé.', 'Lu, et approuvé')).toBe(true);
     expect(isExpectedTextValue('lu et approuvé', 'Lu et approuvé !')).toBe(true);
   });
+
+  it('keeps meaningful trailing symbols such as currencies', () => {
+    expect(isExpectedTextValue('Bon pour accord de 100 €', 'Bon pour accord de 100 €.')).toBe(true);
+    expect(isExpectedTextValue('Bon pour accord de 100 $', 'Bon pour accord de 100 €')).toBe(false);
+    expect(isExpectedTextValue('Bon pour accord de 100', 'Bon pour accord de 100 €')).toBe(false);
+  });
 });
