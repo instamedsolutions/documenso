@@ -346,9 +346,13 @@ export const createDocumentFromDirectTemplate = async ({
       const signatureImageAsBase64 = isSignatureField && isBase64 ? value : undefined;
       const typedSignature = isSignatureField && !isBase64 ? value : undefined;
 
-      // An empty value is an optional field left unsigned (required ones are rejected above).
-      if (templateField.type === FieldType.TEXT && templateField.fieldMeta && value) {
-        const errors = validateTextField(value, ZTextFieldMeta.parse(templateField.fieldMeta), true);
+      // An empty value on an optional field means it was left unsigned; required fields are always validated.
+      if (
+        templateField.type === FieldType.TEXT &&
+        templateField.fieldMeta &&
+        (value || isRequiredField(templateField))
+      ) {
+        const errors = validateTextField(value ?? '', ZTextFieldMeta.parse(templateField.fieldMeta), true);
 
         if (errors.length > 0) {
           throw new AppError(AppErrorCode.INVALID_BODY, {
