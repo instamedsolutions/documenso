@@ -12,20 +12,34 @@ on:
     branches:
       - master
       - main
+  # Run by hand without input: builds and deploys the chosen commit, like a push.
+  # With image_tag: rollback, no build, redeploys the image already pushed under that SHA
+  # (infra: doc/deployment.md, "Application images deployed by git SHA").
   workflow_dispatch:
+    inputs:
+      # Rollback: Actions > Deploy Production > Run workflow, on the main branch, with the SHA of
+      # the image to put back online (`git log` of main). Only the ecs-deploy job runs; the infra
+      # then reads this SHA back from the SSM parameter /production/documenso/application/image_tag.
+      image_tag:
+        description: 'Rollback: full git SHA of an image already in the production ECR (empty = normal build and deploy)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
   packages: write
 
+# Never cancel a run in progress: it could be cancelled in the middle of the ECS deployment (service
+# and SSM parameter already switched, stability check and rollback skipped). A new run waits for the
+# running one; the builds queue instead of being replaced.
 concurrency:
   group: production-release-${{ github.ref }}-1
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   docker-build-production:
     name: Build Latest Image
-    if: github.ref_type == 'branch'
+    if: ${{ !inputs.image_tag && github.ref_type == 'branch' }}
     runs-on: ubuntu-latest
     environment:
       name: 'production'
@@ -48,7 +62,7 @@ jobs:
 
   docker-build-tag:
     name: Build tag image
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !inputs.image_tag && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     environment:
       name: 'production'
@@ -81,7 +95,7 @@ jobs:
   dependency-scan-image-latest:
     name: Dependency scan (latest image)
     needs: docker-build-production
-    if: github.ref_type == 'branch'
+    if: ${{ !inputs.image_tag && github.ref_type == 'branch' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -131,7 +145,7 @@ jobs:
   dependency-scan-image-tag:
     name: Dependency scan (tag image)
     needs: docker-build-tag
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !inputs.image_tag && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -189,7 +203,7 @@ jobs:
   ecr-deploy-latest:
     name: Mirror Latest Image to ECR
     needs: [docker-build-production, dependency-scan-image-latest]
-    if: github.ref_type == 'branch'
+    if: ${{ !inputs.image_tag && github.ref_type == 'branch' }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -208,13 +222,18 @@ jobs:
           registry_password: ${{ secrets.GITHUB_TOKEN }}
           docker_image: ${{ env.IMAGE_NAME }}
           docker_tag: ${{ env.DOCKER_TAG }}
+          # Mirror the exact image built by this run, and tag it with the git SHA that identifies the
+          # deployed image (SSM parameter image_tag). `latest` stays pushed while the deployment by
+          # SHA is being validated.
+          source_digest: ${{ needs.docker-build-production.outputs.digest }}
+          extra_tags: ${{ github.sha }}
           aws_role_arn: ${{ secrets.AWS_ROLE_ARN }}
           aws_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
 
   ecr-deploy-tag:
     name: Mirror Tagged Image to ECR
     needs: [docker-build-tag, dependency-scan-image-tag]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: ${{ !inputs.image_tag && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     permissions:
       id-token: write
@@ -235,3 +254,37 @@ jobs:
           docker_tag: ${{ github.ref_name }}
           aws_role_arn: ${{ secrets.AWS_ROLE_ARN }}
           aws_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
+
+  # Deployment by git SHA: registers a task definition revision with <ecr>/documenso:<sha> and
+  # switches the service to it (no force-new-deployment). On a rollback (image_tag), the build jobs
+  # are skipped and this one still runs. Not run for a tag push (vX.Y.Z images are not deployed).
+  # Requires the infra parameter /production/documenso/application/image_tag and the role's
+  # image-deployment rights (infra, production).
+  ecs-deploy:
+    name: Deploy to ECS by git SHA
+    needs: ecr-deploy-latest
+    # One deployment at a time on the production service and SSM parameter, across all refs
+    # (the workflow-level group is per ref). Queued, never cancelled mid-deployment.
+    concurrency:
+      group: production-ecs-deploy
+      cancel-in-progress: false
+    if: ${{ !cancelled() && !failure() && (inputs.image_tag || needs.ecr-deploy-latest.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    environment:
+      name: 'production'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy image by git SHA
+        uses: ./.github/actions/deploy-by-sha
+        with:
+          aws_role_arn: ${{ secrets.AWS_ROLE_ARN }}
+          aws_cluster_name: ${{ secrets.AWS_CLUSTER_NAME }}
+          aws_service_name: ${{ secrets.AWS_API_SERVICE_NAME }}
+          image_tag: ${{ inputs.image_tag || github.sha }}
+          image_repository: 'documenso'
+          image_tag_parameter: '/production/documenso/application/image_tag'
