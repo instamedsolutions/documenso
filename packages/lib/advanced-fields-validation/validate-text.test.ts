@@ -61,4 +61,10 @@ describe('validateTextField expectedValue', () => {
 
     expect(errors).toContain('A read-only field cannot have an expected value');
   });
+
+  it('rejects an expectedValue longer than the character limit', () => {
+    const errors = validateTextField('', meta({ characterLimit: 5 }));
+
+    expect(errors.some((error) => error.includes('Expected value length'))).toBe(true);
+  });
 });

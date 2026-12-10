@@ -51,6 +51,10 @@ export const validateTextField = (
     errors.push('A read-only field cannot have an expected value');
   }
 
+  if (expectedValue && characterLimit !== undefined && characterLimit > 0 && expectedValue.length > characterLimit) {
+    errors.push(`Expected value length (${expectedValue.length}) exceeds the character limit (${characterLimit})`);
+  }
+
   if (fontSize && (fontSize < 8 || fontSize > 96)) {
     errors.push('Font size must be between 8 and 96.');
   }
