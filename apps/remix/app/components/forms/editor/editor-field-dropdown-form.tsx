@@ -1,4 +1,8 @@
-import { DEFAULT_FIELD_FONT_SIZE, type TDropdownFieldMeta as DropdownFieldMeta } from '@documenso/lib/types/field-meta';
+import {
+  DEFAULT_FIELD_FONT_SIZE,
+  type TDropdownFieldMeta as DropdownFieldMeta,
+  ZDropdownFieldMeta,
+} from '@documenso/lib/types/field-meta';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@documenso/ui/primitives/form/form';
 import { Input } from '@documenso/ui/primitives/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@documenso/ui/primitives/select';
@@ -55,6 +59,9 @@ const ZDropdownFieldFormSchema = z.object({
   required: z.boolean().optional(),
   readOnly: z.boolean().optional(),
   fontSize: z.number().optional(),
+  // Instamed: set through the API, not editable here, kept so that opening the field does not drop them.
+  textAlign: ZDropdownFieldMeta.shape.textAlign,
+  verticalAlign: ZDropdownFieldMeta.shape.verticalAlign,
 });
 
 type TDropdownFieldFormSchema = z.infer<typeof ZDropdownFieldFormSchema>;
@@ -81,6 +88,8 @@ export const EditorFieldDropdownForm = ({
       required: value.required || false,
       readOnly: value.readOnly || false,
       fontSize: value.fontSize || DEFAULT_FIELD_FONT_SIZE,
+      textAlign: value.textAlign,
+      verticalAlign: value.verticalAlign,
     },
   });
 
