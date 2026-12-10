@@ -347,7 +347,7 @@ export const createDocumentFromDirectTemplate = async ({
       const typedSignature = isSignatureField && !isBase64 ? value : undefined;
 
       if (templateField.type === FieldType.TEXT && templateField.fieldMeta) {
-        const errors = validateTextField(value, ZTextFieldMeta.parse(templateField.fieldMeta), true);
+        const errors = validateTextField(value ?? '', ZTextFieldMeta.parse(templateField.fieldMeta), true);
 
         if (errors.length > 0) {
           throw new AppError(AppErrorCode.INVALID_BODY, {
