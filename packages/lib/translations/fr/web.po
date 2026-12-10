@@ -16276,3 +16276,21 @@ msgstr "Pièces jointes des documents finalisés"
 #: packages/ui/components/document/document-email-checkboxes.tsx
 msgid "When enabled, completion emails include the finalized PDF as an attachment for recipients and the document owner."
 msgstr "Lorsque cette option est activée, les emails de fin de signature contiennent le PDF finalisé en pièce jointe, pour les destinataires et pour le propriétaire du document."
+
+#. placeholder {0}: parsedFieldMeta.expectedValue
+#: apps/remix/app/components/general/document-signing/document-signing-text-field.tsx
+msgid "Retype: {0}"
+msgstr "Recopiez : {0}"
+
+#. placeholder {0}: parsedFieldMeta.expectedValue
+#: apps/remix/app/components/general/document-signing/document-signing-text-field.tsx
+msgid "The text does not match. Retype exactly: {0}"
+msgstr "Le texte ne correspond pas. Recopiez exactement : {0}"
+
+#: apps/remix/app/components/dialogs/sign-field-text-dialog.tsx
+msgid "Retype: {expectedValue}"
+msgstr "Recopiez : {expectedValue}"
+
+#: apps/remix/app/components/dialogs/sign-field-text-dialog.tsx
+msgid "The text does not match. Retype exactly: {expectedValue}"
+msgstr "Le texte ne correspond pas. Recopiez exactement : {expectedValue}"

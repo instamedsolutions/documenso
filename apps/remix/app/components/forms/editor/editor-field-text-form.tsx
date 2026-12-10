@@ -38,6 +38,9 @@ const ZTextFieldFormSchema = ZTextFieldMeta.pick({
   verticalAlign: true,
   required: true,
   readOnly: true,
+  expectedValue: true,
+  // Instamed: set through the API, not editable here, kept so that opening the field does not drop it.
+  singleLine: true,
 }).refine(
   (data) => {
     // A read-only field must have text
@@ -79,6 +82,8 @@ export const EditorFieldTextForm = ({
       verticalAlign: value.verticalAlign ?? FIELD_DEFAULT_GENERIC_VERTICAL_ALIGN,
       required: value.required || false,
       readOnly: value.readOnly || false,
+      expectedValue: value.expectedValue,
+      singleLine: value.singleLine,
     },
   });
 

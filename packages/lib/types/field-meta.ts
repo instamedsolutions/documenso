@@ -136,6 +136,16 @@ export const ZTextFieldMeta = ZBaseFieldMeta.extend({
   type: z.literal('text'),
   text: z.string().optional(),
   characterLimit: z.coerce.number({ invalid_type_error: 'Value must be a number' }).min(0).optional(),
+  /**
+   * When set, the recipient must retype this text on the signing page (compared leniently, see
+   * `isExpectedTextValue`). Used for handwritten-style mentions such as "Lu et approuvé".
+   */
+  expectedValue: z.string().optional(),
+  /**
+   * When true, the recipient types the value in a single-line input instead of a textarea (Enter submits).
+   * Set by Instamed for names, phone numbers and other one-line answers.
+   */
+  singleLine: z.boolean().optional(),
   textAlign: ZFieldTextAlignSchema.optional(),
   lineHeight: ZFieldMetaLineHeight.nullish(),
   letterSpacing: ZFieldMetaLetterSpacing.nullish(),
@@ -196,6 +206,12 @@ export const ZDropdownFieldMeta = ZBaseFieldMeta.extend({
   type: z.literal('dropdown'),
   values: z.array(z.object({ value: z.string() })).optional(),
   defaultValue: z.string().optional(),
+  /**
+   * Instamed: where the chosen value is printed once inserted, so that it sits on the line of the text the
+   * field was placed in. Without them the value is centred in the box, inside the dropdown's padding.
+   */
+  textAlign: ZFieldTextAlignSchema.optional(),
+  verticalAlign: ZFieldMetaVerticalAlign.nullish(),
 });
 
 export type TDropdownFieldMeta = z.infer<typeof ZDropdownFieldMeta>;

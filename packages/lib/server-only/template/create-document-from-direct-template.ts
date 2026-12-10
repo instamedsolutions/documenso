@@ -19,13 +19,14 @@ import pMap from 'p-map';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 
+import { validateTextField } from '../../advanced-fields-validation/validate-text';
 import { AppError, AppErrorCode } from '../../errors/app-error';
 import { jobs } from '../../jobs/client';
 import { DOCUMENT_AUDIT_LOG_TYPE, RECIPIENT_DIFF_TYPE } from '../../types/document-audit-logs';
 import type { TRecipientActionAuthTypes } from '../../types/document-auth';
 import { DocumentAccessAuth, ZRecipientAuthOptionsSchema } from '../../types/document-auth';
 import { extractDerivedDocumentEmailSettings } from '../../types/document-email';
-import { ZFieldMetaSchema } from '../../types/field-meta';
+import { ZFieldMetaSchema, ZTextFieldMeta } from '../../types/field-meta';
 import { ZSignatureLevelSchema } from '../../types/signature-level';
 import { mapEnvelopeToWebhookDocumentPayload, ZWebhookDocumentSchema } from '../../types/webhook-payload';
 import type { ApiRequestMetadata } from '../../universal/extract-request-metadata';
@@ -344,6 +345,21 @@ export const createDocumentFromDirectTemplate = async ({
 
       const signatureImageAsBase64 = isSignatureField && isBase64 ? value : undefined;
       const typedSignature = isSignatureField && !isBase64 ? value : undefined;
+
+      // An empty value on an optional field means it was left unsigned; required fields are always validated.
+      if (
+        templateField.type === FieldType.TEXT &&
+        templateField.fieldMeta &&
+        (value || isRequiredField(templateField))
+      ) {
+        const errors = validateTextField(value ?? '', ZTextFieldMeta.parse(templateField.fieldMeta), true);
+
+        if (errors.length > 0) {
+          throw new AppError(AppErrorCode.INVALID_BODY, {
+            message: 'Invalid text',
+          });
+        }
+      }
 
       if (templateField.type === FieldType.DATE) {
         customText = DateTime.now().setZone(derivedDocumentMeta.timezone).toFormat(derivedDocumentMeta.dateFormat);

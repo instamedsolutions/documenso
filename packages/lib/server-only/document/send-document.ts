@@ -525,9 +525,10 @@ export const extractFieldAutoInsertValues = (
 
   // Auto insert text fields with prefilled values.
   if (field.type === FieldType.TEXT) {
-    const { text } = ZTextFieldMeta.parse(field.fieldMeta);
+    const { text, expectedValue } = ZTextFieldMeta.parse(field.fieldMeta);
 
-    if (text) {
+    // A field with an expected value must be retyped by the signer, never prefilled.
+    if (text && !expectedValue) {
       return {
         fieldId,
         customText: text,

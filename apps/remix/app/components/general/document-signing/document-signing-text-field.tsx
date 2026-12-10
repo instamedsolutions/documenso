@@ -1,4 +1,7 @@
-import { validateTextField } from '@documenso/lib/advanced-fields-validation/validate-text';
+import {
+  EXPECTED_VALUE_MISMATCH_ERROR,
+  validateTextField,
+} from '@documenso/lib/advanced-fields-validation/validate-text';
 import { useAnalytics } from '@documenso/lib/client-only/hooks/use-analytics';
 import { DO_NOT_INVALIDATE_QUERY_ON_MUTATION } from '@documenso/lib/constants/trpc';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
@@ -13,6 +16,7 @@ import type {
 import { cn } from '@documenso/ui/lib/utils';
 import { Button } from '@documenso/ui/primitives/button';
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@documenso/ui/primitives/dialog';
+import { Input } from '@documenso/ui/primitives/input';
 import { Textarea } from '@documenso/ui/primitives/textarea';
 import { useToast } from '@documenso/ui/primitives/use-toast';
 import { msg } from '@lingui/core/macro';
@@ -39,6 +43,7 @@ export type DocumentSigningTextFieldProps = {
 type ValidationErrors = {
   required: string[];
   characterLimit: string[];
+  expectedValue: string[];
 };
 
 export type TextFieldProps = {
@@ -58,6 +63,7 @@ export const DocumentSigningTextField = ({ field, onSignField, onUnsignField }: 
   const initialErrors: ValidationErrors = {
     required: [],
     characterLimit: [],
+    expectedValue: [],
   };
   const [errors, setErrors] = useState(initialErrors);
   const userInputHasErrors = Object.values(errors).some((error) => error.length > 0);
@@ -74,21 +80,22 @@ export const DocumentSigningTextField = ({ field, onSignField, onUnsignField }: 
   const parsedFieldMeta = safeFieldMeta.success ? safeFieldMeta.data : null;
 
   const isLoading = isSignFieldWithTokenLoading || isRemoveSignedFieldWithTokenLoading;
+  // A field with an expected value is never prefilled nor auto-signed: the signer must retype it.
+  const prefilledText = parsedFieldMeta?.expectedValue ? '' : (parsedFieldMeta?.text ?? '');
   const shouldAutoSignField =
-    (!field.inserted && parsedFieldMeta?.text) ||
-    (!field.inserted && parsedFieldMeta?.text && parsedFieldMeta?.readOnly);
+    (!field.inserted && prefilledText) || (!field.inserted && prefilledText && parsedFieldMeta?.readOnly);
 
   const [showCustomTextModal, setShowCustomTextModal] = useState(false);
-  const [localText, setLocalCustomText] = useState(parsedFieldMeta?.text ?? '');
+  const [localText, setLocalCustomText] = useState(prefilledText);
 
   useEffect(() => {
     if (!showCustomTextModal) {
-      setLocalCustomText(parsedFieldMeta?.text ?? '');
+      setLocalCustomText(prefilledText);
       setErrors(initialErrors);
     }
   }, [showCustomTextModal]);
 
-  const handleTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+  const handleTextChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const text = e.target.value;
     setLocalCustomText(text);
 
@@ -97,6 +104,7 @@ export const DocumentSigningTextField = ({ field, onSignField, onUnsignField }: 
       setErrors({
         required: validationErrors.filter((error) => error.includes('required')),
         characterLimit: validationErrors.filter((error) => error.includes('character limit')),
+        expectedValue: validationErrors.filter((error) => error.startsWith(EXPECTED_VALUE_MISMATCH_ERROR)),
       });
     }
   };
@@ -112,6 +120,7 @@ export const DocumentSigningTextField = ({ field, onSignField, onUnsignField }: 
         setErrors({
           required: validationErrors.filter((error) => error.includes('required')),
           characterLimit: validationErrors.filter((error) => error.includes('character limit')),
+          expectedValue: validationErrors.filter((error) => error.startsWith(EXPECTED_VALUE_MISMATCH_ERROR)),
         });
         return;
       }
@@ -133,6 +142,7 @@ export const DocumentSigningTextField = ({ field, onSignField, onUnsignField }: 
       setErrors({
         required: validationErrors.filter((error) => error.includes('required')),
         characterLimit: validationErrors.filter((error) => error.includes('character limit')),
+        expectedValue: validationErrors.filter((error) => error.startsWith(EXPECTED_VALUE_MISMATCH_ERROR)),
       });
     }
 
@@ -203,7 +213,7 @@ export const DocumentSigningTextField = ({ field, onSignField, onUnsignField }: 
 
       await removeSignedFieldWithToken(payload);
 
-      setLocalCustomText(parsedFieldMeta?.text ?? '');
+      setLocalCustomText(prefilledText);
 
       await revalidate();
     } catch (err) {
@@ -260,19 +270,54 @@ export const DocumentSigningTextField = ({ field, onSignField, onUnsignField }: 
           <DialogTitle>{parsedFieldMeta?.label ? parsedFieldMeta?.label : <Trans>Text</Trans>}</DialogTitle>
 
           <div>
-            <Textarea
-              id="custom-text"
-              placeholder={parsedFieldMeta?.placeholder ?? _(msg`Enter your text here`)}
-              className={cn('mt-2 w-full rounded-md', {
-                'border-2 border-red-300 text-left ring-2 ring-red-200 ring-offset-2 ring-offset-red-200 focus-visible:border-red-400 focus-visible:ring-4 focus-visible:ring-red-200 focus-visible:ring-offset-2 focus-visible:ring-offset-red-200':
-                  userInputHasErrors,
-                'text-center': parsedFieldMeta?.textAlign === 'center',
-                'text-right': parsedFieldMeta?.textAlign === 'right',
-              })}
-              value={localText}
-              onChange={handleTextChange}
-            />
+            {parsedFieldMeta?.singleLine ? (
+              <Input
+                id="custom-text"
+                placeholder={
+                  parsedFieldMeta?.expectedValue
+                    ? _(msg`Retype: ${parsedFieldMeta.expectedValue}`)
+                    : (parsedFieldMeta?.placeholder ?? _(msg`Enter your text here`))
+                }
+                className={cn('mt-2 w-full rounded-md', {
+                  'border-2 border-red-300 text-left ring-2 ring-red-200 ring-offset-2 ring-offset-red-200 focus-visible:border-red-400 focus-visible:ring-4 focus-visible:ring-red-200 focus-visible:ring-offset-2 focus-visible:ring-offset-red-200':
+                    userInputHasErrors,
+                  'text-center': parsedFieldMeta?.textAlign === 'center',
+                  'text-right': parsedFieldMeta?.textAlign === 'right',
+                })}
+                value={localText}
+                onChange={handleTextChange}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && !userInputHasErrors && localText.trim() !== '') {
+                    event.preventDefault();
+                    onDialogSignClick();
+                  }
+                }}
+              />
+            ) : (
+              <Textarea
+                id="custom-text"
+                placeholder={
+                  parsedFieldMeta?.expectedValue
+                    ? _(msg`Retype: ${parsedFieldMeta.expectedValue}`)
+                    : (parsedFieldMeta?.placeholder ?? _(msg`Enter your text here`))
+                }
+                className={cn('mt-2 w-full rounded-md', {
+                  'border-2 border-red-300 text-left ring-2 ring-red-200 ring-offset-2 ring-offset-red-200 focus-visible:border-red-400 focus-visible:ring-4 focus-visible:ring-red-200 focus-visible:ring-offset-2 focus-visible:ring-offset-red-200':
+                    userInputHasErrors,
+                  'text-center': parsedFieldMeta?.textAlign === 'center',
+                  'text-right': parsedFieldMeta?.textAlign === 'right',
+                })}
+                value={localText}
+                onChange={handleTextChange}
+              />
+            )}
           </div>
+
+          {parsedFieldMeta?.expectedValue && (
+            <p className="text-muted-foreground text-sm">
+              <Trans>Retype: {parsedFieldMeta.expectedValue}</Trans>
+            </p>
+          )}
 
           {parsedFieldMeta?.characterLimit !== undefined &&
             parsedFieldMeta?.characterLimit > 0 &&
@@ -293,6 +338,11 @@ export const DocumentSigningTextField = ({ field, onSignField, onUnsignField }: 
                   {error}
                 </p>
               ))}
+              {errors.expectedValue.length > 0 && parsedFieldMeta?.expectedValue && (
+                <p className="text-red-500">
+                  <Trans>The text does not match. Retype exactly: {parsedFieldMeta.expectedValue}</Trans>
+                </p>
+              )}
               {errors.characterLimit.map((error, index) => (
                 <p key={index} className="text-red-500">
                   {error}{' '}

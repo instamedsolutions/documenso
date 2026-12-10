@@ -16271,3 +16271,21 @@ msgstr "Completed document attachments"
 #: packages/ui/components/document/document-email-checkboxes.tsx
 msgid "When enabled, completion emails include the finalized PDF as an attachment for recipients and the document owner."
 msgstr "When enabled, completion emails include the finalized PDF as an attachment for recipients and the document owner."
+
+#. placeholder {0}: parsedFieldMeta.expectedValue
+#: apps/remix/app/components/general/document-signing/document-signing-text-field.tsx
+msgid "Retype: {0}"
+msgstr "Retype: {0}"
+
+#. placeholder {0}: parsedFieldMeta.expectedValue
+#: apps/remix/app/components/general/document-signing/document-signing-text-field.tsx
+msgid "The text does not match. Retype exactly: {0}"
+msgstr "The text does not match. Retype exactly: {0}"
+
+#: apps/remix/app/components/dialogs/sign-field-text-dialog.tsx
+msgid "Retype: {expectedValue}"
+msgstr "Retype: {expectedValue}"
+
+#: apps/remix/app/components/dialogs/sign-field-text-dialog.tsx
+msgid "The text does not match. Retype exactly: {expectedValue}"
+msgstr "The text does not match. Retype exactly: {expectedValue}"

@@ -13,6 +13,9 @@ import {
 import type { FieldToRender, RenderFieldElementOptions } from './field-renderer';
 import { calculateFieldPosition } from './field-renderer';
 
+// Same horizontal padding as a text field (DEFAULT_TEXT_X_PADDING in render-generic-text-field.ts).
+const ALIGNED_TEXT_X_PADDING = 6;
+
 type CalculateDropdownPositionOptions = {
   fieldWidth: number;
   fieldHeight: number;
@@ -95,18 +98,22 @@ export const renderDropdownFieldElement = (field: FieldToRender, options: Render
     fieldHeight,
   });
 
+  // Instamed: once inserted, the value is printed like a text field's when the meta asks for an alignment.
+  const isAligned = field.inserted && (dropdownMeta?.verticalAlign != null || dropdownMeta?.textAlign !== undefined);
+
   // Selected value text
   const selectedText = new Konva.Text({
     name: 'dropdown-selected-text',
-    x: textX,
-    y: textY,
-    width: textWidth,
-    height: textHeight,
+    x: isAligned ? ALIGNED_TEXT_X_PADDING : textX,
+    y: isAligned ? 0 : textY,
+    width: isAligned ? fieldWidth - ALIGNED_TEXT_X_PADDING * 2 : textWidth,
+    height: isAligned ? fieldHeight : textHeight,
     text: selectedValue,
     fontSize,
     fontFamily: konvaTextFontFamily,
     fill: konvaTextFill,
-    verticalAlign: 'middle',
+    align: isAligned ? (dropdownMeta?.textAlign ?? 'left') : 'left',
+    verticalAlign: isAligned ? (dropdownMeta?.verticalAlign ?? 'middle') : 'middle',
     listening: false,
   });
 
