@@ -29,9 +29,12 @@ permissions:
   contents: read
   packages: write
 
+# Never cancel a run in progress: it could be cancelled in the middle of the ECS deployment (service
+# and SSM parameter already switched, stability check and rollback skipped). A new run waits for the
+# running one; the builds queue instead of being replaced.
 concurrency:
   group: production-release-${{ github.ref }}-1
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   docker-build-production:
