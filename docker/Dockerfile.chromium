@@ -1,4 +1,4 @@
-ARG TAG=latest
+ARG TAG=latest@sha256:0a3221a7075fd88f029bfb132c1bf863f70cc8b2c2302535b983b6b47eca52c2
 FROM documenso/documenso:${TAG}
 
 # Install @playwright/browser-chromium which bundles Playwright + Chromium
