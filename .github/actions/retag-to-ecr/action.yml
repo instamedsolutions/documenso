@@ -33,6 +33,13 @@ inputs:
       same image.
     required: false
     default: ''
+  push_mobile_tag:
+    description: >-
+      'true' (default): docker_tag is pushed to ECR next to extra_tags. 'false': only extra_tags are
+      pushed (the git SHA), required once the ECR repository is immutable (a moving tag such as latest
+      would be refused at the second push). Needs non-empty extra_tags.
+    required: false
+    default: 'true'
   aws_role_arn:
     description: AWS IAM role ARN to assume via OIDC
     required: true
@@ -82,6 +89,7 @@ runs:
         SOURCE_TAG: ${{ inputs.docker_tag }}
         ECR_REPOSITORY: ${{ inputs.aws_account_id }}.dkr.ecr.${{ inputs.aws_region }}.amazonaws.com/${{ inputs.ecr_repository }}
         EXTRA_TAGS: ${{ inputs.extra_tags }}
+        PUSH_MOBILE_TAG: ${{ inputs.push_mobile_tag }}
       run: |
         set -euo pipefail
         if [ -n "$SOURCE_DIGEST" ]; then
@@ -89,8 +97,16 @@ runs:
         else
           SOURCE_IMAGE="$SOURCE_REPOSITORY:$SOURCE_TAG"
         fi
+        TAGS="$EXTRA_TAGS"
+        if [ "$PUSH_MOBILE_TAG" != "false" ]; then
+          TAGS="$SOURCE_TAG $EXTRA_TAGS"
+        fi
+        if [ -z "$(echo "$TAGS" | tr -d '[:space:]')" ]; then
+          echo "::error::push_mobile_tag is false and extra_tags is empty: no tag to push"
+          exit 1
+        fi
         docker pull "$SOURCE_IMAGE"
-        for tag in "$SOURCE_TAG" $EXTRA_TAGS; do
+        for tag in $TAGS; do
           echo "Mirroring $SOURCE_IMAGE -> $ECR_REPOSITORY:$tag"
           docker tag "$SOURCE_IMAGE" "$ECR_REPOSITORY:$tag"
           docker push "$ECR_REPOSITORY:$tag"

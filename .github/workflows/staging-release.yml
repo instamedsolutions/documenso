@@ -139,9 +139,10 @@ jobs:
           docker_image: ${{ env.IMAGE_NAME }}
           docker_tag: ${{ env.ENVIRONMENT }}
           # Mirror the exact image built by this run, and tag it with the git SHA that identifies the
-          # deployed image (SSM parameter image_tag). `staging` stays pushed while the deployment by
-          # SHA is being validated.
+          # deployed image (SSM parameter image_tag). The moving `staging` tag is no longer pushed to ECR (immutable
+          # repository), only to GHCR. To redeploy a commit already built, run this workflow with image_tag.
           source_digest: ${{ needs.docker-build-staging.outputs.digest }}
+          push_mobile_tag: 'false'
           extra_tags: ${{ github.sha }}
           aws_role_arn: ${{ secrets.AWS_ROLE_ARN }}
           aws_account_id: ${{ secrets.AWS_ACCOUNT_ID }}
